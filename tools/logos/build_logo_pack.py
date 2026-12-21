@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Banka logo paketini (logos.json) üretir.
+"""Logo paketini (logos.json) üretir: bankalar ve düzenli ödeme (abonelik/fatura) kurumları.
 
-Girdi: banka kataloğu (Taksitci/Resources/BankCatalog.json). `appStoreId`si olan her banka için Apple'ın
+Girdi: banka kataloğu (Taksitci/Resources/BankCatalog.json, `banks` listesi) ve ödeme kataloğu
+(Taksitci/Resources/PaymentCatalog.json, `items` listesi). `appStoreId`si olan her kayıt için Apple'ın
 iTunes Lookup API'sinden (ücretsiz, anahtarsız) uygulama ikonunu çeker, 128 px PNG'ye küçültür ve hepsini
 tek dosyada toplar. Çıktı (varsayılan): docs/data/logos.json  (GitHub Pages: data/logos.json)
 
@@ -17,7 +18,8 @@ Kurallar:
   - `--check`: indirir ve doğrular, dosya yazmaz.
 
 Kullanım:
-  python3 scripts/logos/build_logo_pack.py [--catalog YOL] [--out YOL] [--check] [--suggest]
+  python3 scripts/logos/build_logo_pack.py [--catalog YOL ...] [--out YOL] [--check] [--suggest]
+  (--catalog birden çok kez verilebilir; kimlikler dosyalar arasında da benzersiz olmalı)
 Gereksinim: Pillow (yalnızca ikon küçültmek için; `--suggest` ve testler için gerekmez).
 """
 import argparse
@@ -31,6 +33,7 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT_CATALOG = ROOT / "Taksitci/Resources/BankCatalog.json"
+DEFAULT_PAYMENT_CATALOG = ROOT / "Taksitci/Resources/PaymentCatalog.json"
 DEFAULT_OUT = ROOT / "docs/data/logos.json"
 SCHEMA_VERSION = 1
 LOGO_SIZE = 128
@@ -50,11 +53,23 @@ def http_get(url):
 
 def load_catalog(path):
     doc = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
-    banks = doc["banks"]
+    # Banka kataloğu "banks", ödeme kataloğu "items" listesi taşır.
+    banks = doc["banks"] if "banks" in doc else doc["items"]
     ids = [b["id"] for b in banks]
     if len(set(ids)) != len(ids):
         sys.exit("Katalogda yinelenen id var")
     return banks
+
+
+def load_catalogs(paths):
+    """Birden çok katalogu birleştirir; kimlikler dosyalar arasında da benzersiz olmalı (tek paket, kimlikle eşleşir)."""
+    entries = []
+    for path in paths:
+        entries.extend(load_catalog(path))
+    ids = [b["id"] for b in entries]
+    if len(set(ids)) != len(ids):
+        sys.exit("Kataloglar arasında yinelenen id var")
+    return entries
 
 
 def pillow_resize(png_or_jpeg, size=LOGO_SIZE):
@@ -154,20 +169,20 @@ def suggest(banks, get=http_get, out=print):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--catalog", default=str(DEFAULT_CATALOG))
+    ap.add_argument("--catalog", action="append", help="katalog dosyası (yinelenebilir); varsayılan: banka + ödeme kataloğu")
     ap.add_argument("--out", default=str(DEFAULT_OUT))
     ap.add_argument("--check", action="store_true", help="indir ve doğrula, dosya yazma")
     ap.add_argument("--suggest", action="store_true", help="kimliği olmayan bankalar için aday uygulamaları listele")
     args = ap.parse_args(argv)
 
-    banks = load_catalog(args.catalog)
+    banks = load_catalogs(args.catalog or [DEFAULT_CATALOG, DEFAULT_PAYMENT_CATALOG])
     if args.suggest:
         suggest(banks)
         return 0
     logos = build_logos(banks)
     doc = to_doc(logos, now_iso())
     validate(doc)
-    print(f"{len(logos)}/{len(banks)} banka logosu hazır")
+    print(f"{len(logos)}/{len(banks)} logo hazır")
     if args.check:
         return 0
     print("yazıldı" if write_if_changed(doc, args.out) else "değişiklik yok")

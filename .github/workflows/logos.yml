@@ -1,7 +1,7 @@
 # taksitci-site reposuna .github/workflows/logos.yml olarak kopyalanır.
-# Betik ve katalog site reposunda tools/logos/ altında durur (bu repodaki scripts/logos/ ve
-# Taksitci/Resources/BankCatalog.json ile aynı dosyalar; katalog tools/logos/BankCatalog.json olur).
-name: Banka logo paketi
+# Betik ve kataloglar site reposunda tools/logos/ altında durur (bu repodaki scripts/logos/ ve
+# Taksitci/Resources/BankCatalog.json + PaymentCatalog.json ile aynı dosyalar).
+name: Logo paketi (banka + ödeme kurumları)
 
 on:
   schedule:
@@ -30,6 +30,7 @@ jobs:
         run: |
           python3 tools/logos/build_logo_pack.py \
             --catalog tools/logos/BankCatalog.json \
+            --catalog tools/logos/PaymentCatalog.json \
             --out data/logos.json \
             ${{ (inputs.check || github.ref != 'refs/heads/main') && '--check' || '' }}
       - name: Değiştiyse commit et
@@ -42,5 +43,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/logos.json
-          git commit -m "Banka logo paketi güncellendi"
+          git commit -m "Logo paketi güncellendi"
           git push
